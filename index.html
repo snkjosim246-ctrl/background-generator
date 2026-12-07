@@ -1353,7 +1353,8 @@ const TYPE_WORDS=[
   ["bokeh","bokeh"],["marble","marble"],["paper","paper"],["stars","stars"],["star","stars"],
   ["starry","stars"],["space","stars"],["galaxy","stars"],
   ["confetti","confetti"],["stripes","stripes"],["stripe","stripes"],["striped","stripes"],
-  ["circuit","circuit"],["circuits","circuit"],["tech lines","grid"]
+  ["circuit","circuit"],["circuits","circuit"],["tech lines","grid"],
+  ["gradients","gradient"],["geometries","geometric"]
 ];
 const THEMES={
   "sunset":{type:"gradient",stops:["#2d1b4e","#b83a5e","#f08a3c","#f7c873"]},
@@ -1363,7 +1364,7 @@ const THEMES={
   "valentine":{type:"blobs",stops:["#5c1030","#c2183f","#f6a8bb"]},
   "forest":{type:"waves",stops:["#0d2818","#166534","#7fb069"]}
 };
-const STOPWORDS=new Set(("a an the and or of with for in on to from background backgrounds wallpaper wallpapers backdrop abstract design designs style styled look looking hd image picture photo please make makes making create creates creating generate generates generating give gives me my it its this that very really just by as at be is are was were do does done want wants like such other more most much many over under into onto per each all any some no not pattern patterns texture textures tile tiles lights").split(" "));
+const STOPWORDS=new Set(("a an the and or of with for in on to from background backgrounds wallpaper wallpapers backdrop abstract design designs style styled look looking hd image picture photo please make makes making create creates creating generate generates generating give gives me my it its this that very really just by as at be is are was were do does done want wants like such other more most much many over under into onto per each all any some no not pattern patterns texture textures tile tiles lights build self contained self-contained single-file single file html web app application website tool generator include includes ensure reliable turns into complete using used provides provide features feature functionality preview instant export png download producing high-impact high res aspect ratio presets preset widescreen harmony controls control complexity sliders slider solid screen green-screen backdrops color colour colors colours 4k 8k studio sizes size high-res").split(" "));
 function parsePromptText(raw,base){
   const s=Object.assign({},base||{});
   const changes={};
@@ -1506,7 +1507,8 @@ function parsePromptText(raw,base){
   if(themeUsed&&!typeFound)s.type=themeUsed.type;
   if(s.seamless&&!TYPES[s.type].seamless){s.seamless=false;mark("note: seamless is not available for "+TYPES[s.type].name)}
   /* leftovers = honestly unknown */
-  const unknown=text.replace(/[^a-z0-9\s-]/g," ").split(/\s+/).filter(w=>w&&!STOPWORDS.has(w)&&!/^\d+$/.test(w));
+  const TYPE_VOCAB=new Set(); TYPE_WORDS.forEach(([w])=>{ TYPE_VOCAB.add(w); TYPE_VOCAB.add(w+"s"); });
+  const unknown=text.replace(/[^a-z0-9\s-]/g," ").split(/\s+/).filter(w=>w&&!STOPWORDS.has(w)&&!TYPE_VOCAB.has(w)&&!/^\d+$/.test(w));
   return {state:s,changes:Object.keys(changes),unknown:[...new Set(unknown)]};
 }
 
@@ -1647,8 +1649,13 @@ function showChips(box,changes,unknown){
   }
   if(unknown&&unknown.length){
     const l=document.createElement("span");l.className="chip-label";l.textContent="Not understood:";box.appendChild(l);
-    for(const u of unknown){
+    for(const u of unknown.slice(0,8)){
       const s=document.createElement("span");s.className="chip unknown";s.textContent=u;box.appendChild(s);
+    }
+    if(unknown.length>8){
+      const d=document.createElement("details");d.className="chip unknown";
+      d.innerHTML="<summary style=\"cursor:pointer\">+"+(unknown.length-8)+" more words not used</summary>"+unknown.slice(8).join(", ");
+      box.appendChild(d);
     }
   }
   box.classList.toggle("show",changes.length>0||(unknown&&unknown.length>0));
