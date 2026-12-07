@@ -590,7 +590,7 @@ function P(){ /* current generation params */
   const stops=st.length>=2?st:[st[0],shade(st[0],-18)];
   return {stops, base:stops[0], sec:stops[1], acc:stops[2]||stops[1],
           rng:mulberry32((state.seed|0)^hashStr(state.type)),
-          density:state.density, scale:state.scale};
+          density:state.density, scale:state.scale, noCircle:!!state.noCircle, noWhite:!!state.noWhite};
 }
 function wavePath(W,yBase,amp,f1,p1,f2,p2){
   const steps=48;let d="M "+(-4)+" "+(yBase+Math.sin(p1)*amp+Math.sin(p2)*amp*0.5).toFixed(1);
@@ -629,22 +629,26 @@ const GEN={
       col=shade(col,(p.rng()*14-7)|0);
       const inner=p.density>1&&p.rng()<p.density-0.6;
       const push=(s,s2)=>{out.push(s);if(inner&&s2)out.push(s2)};
+      const dia=(cx,cy,r,f,o)=>({t:"poly",pts:[[cx,cy-r],[cx+r,cy],[cx,cy+r],[cx-r,cy]],fill:f,op:o});
+      const dot=(cx,cy,r,f,o)=>p.noCircle?dia(cx,cy,r,f,o):{t:"circle",cx,cy,r,fill:f,op:o};
       if(kind===0){push({t:"rect",x,y,w:cw,h:ch,fill:col,op:0.92},
         {t:"rect",x:x+cw*0.25,y:y+ch*0.25,w:cw*0.5,h:ch*0.5,fill:lerpStops(p.stops,p.rng()),op:0.9});}
       else if(kind===1){const o=Math.floor(p.rng()*4);
         const pts=[[x,y],[x+cw,y],[x+cw,y+ch],[x,y+ch]];
         const tri=[pts[o],pts[(o+1)%4],[x+cw/2,y+ch/2]];
         push({t:"poly",pts:tri,fill:col,op:0.92},
-          {t:"circle",cx:x+cw/2,cy:y+ch/2,r:Math.min(cw,ch)*0.16,fill:p.acc,op:0.9});}
-      else if(kind===2){push({t:"circle",cx:x+cw/2,cy:y+ch/2,r:Math.min(cw,ch)*0.44,fill:col,op:0.92},
-        {t:"circle",cx:x+cw/2,cy:y+ch/2,r:Math.min(cw,ch)*0.2,fill:lerpStops(p.stops,p.rng()),op:0.9});}
+          dot(x+cw/2,y+ch/2,Math.min(cw,ch)*0.16,p.acc,0.9));}
+      else if(kind===2){push(dot(x+cw/2,y+ch/2,Math.min(cw,ch)*0.44,col,0.92),
+        dot(x+cw/2,y+ch/2,Math.min(cw,ch)*0.2,lerpStops(p.stops,p.rng()),0.9));}
       else if(kind===3){push({t:"poly",pts:[[x+cw/2,y],[x+cw,y+ch/2],[x+cw/2,y+ch],[x,y+ch/2]],fill:col,op:0.92},
         {t:"poly",pts:[[x+cw/2,y+ch*0.28],[x+cw*0.72,y+ch/2],[x+cw/2,y+ch*0.72],[x+cw*0.28,y+ch/2]],fill:lerpStops(p.stops,p.rng()),op:0.9});}
       else if(kind===4){const top=p.rng()<0.5;
         push({t:"rect",x,y:y+(top?0:ch/2),w:cw,h:ch/2,fill:col,op:0.92},
-          {t:"circle",cx:x+cw/2,cy:y+ch/2,r:Math.min(cw,ch)*0.18,fill:p.acc,op:0.85});}
+          dot(x+cw/2,y+ch/2,Math.min(cw,ch)*0.18,p.acc,0.85));}
       else{const cx0=p.rng()<0.5?x:x+cw,cy0=p.rng()<0.5?y:y+ch,rr=Math.min(cw,ch);
-        push({t:"path",d:"M "+cx0+" "+cy0+" L "+(cx0+(cx0===x?rr:-rr))+" "+cy0+" A "+rr+" "+rr+" 0 0 1 "+cx0+" "+(cy0+(cy0===y?rr:-rr))+" Z",fill:col,op:0.92},
+        if(p.noCircle){push({t:"poly",pts:[[cx0,cy0],[cx0+(cx0===x?rr:-rr),cy0],[cx0,cy0+(cy0===y?rr:-rr)]],fill:col,op:0.92},
+          dia(x+cw/2,y+ch/2,rr*0.16,lerpStops(p.stops,p.rng()),0.9));}
+        else push({t:"path",d:"M "+cx0+" "+cy0+" L "+(cx0+(cx0===x?rr:-rr))+" "+cy0+" A "+rr+" "+rr+" 0 0 1 "+cx0+" "+(cy0+(cy0===y?rr:-rr))+" Z",fill:col,op:0.92},
           {t:"circle",cx:x+cw/2,cy:y+ch/2,r:rr*0.16,fill:lerpStops(p.stops,p.rng()),op:0.9});}
     }
     return out;
@@ -726,7 +730,7 @@ const GEN={
        instead of turning muddy over a bright gradient (round-1 defect) */
     out.push({t:"rect",x:0,y:0,w:W,h:H,fill:shade(p.base,-16),op:0.52});
     for(let i=0;i<n;i++){
-      const raw=p.rng()<0.3?"#ffffff":p.stops[Math.floor(p.rng()*p.stops.length)];
+      const raw=(p.rng()<0.3&&!p.noWhite)?"#ffffff":p.stops[Math.floor(p.rng()*p.stops.length)];
       const col=raw==="#ffffff"?raw:shade(raw,20+Math.round(p.rng()*22));
       const cx=p.rng()*W,cy=p.rng()*H,r=(0.02+0.1*p.rng())*M*p.scale;
       const a=0.2+0.42*p.rng();
@@ -759,7 +763,7 @@ const GEN={
     }
     for(let i=0;i<12;i++){
       const x=p.rng()*W,y=p.rng()*H,s=(6+14*p.rng())*Math.max(1,W/1400)*p.scale;
-      out.push({t:"path",d:"M "+x+" "+(y-s)+" L "+(x+s*0.16)+" "+(y-s*0.16)+" L "+(x+s)+" "+y+" L "+(x+s*0.16)+" "+(y+s*0.16)+" L "+x+" "+(y+s)+" L "+(x-s*0.16)+" "+(y+s*0.16)+" L "+(x-s)+" "+y+" L "+(x-s*0.16)+" "+(y-s*0.16)+" Z",fill:"#ffffff",op:0.75});
+      out.push({t:"path",d:"M "+x+" "+(y-s)+" L "+(x+s*0.16)+" "+(y-s*0.16)+" L "+(x+s)+" "+y+" L "+(x+s*0.16)+" "+(y+s*0.16)+" L "+x+" "+(y+s)+" L "+(x-s*0.16)+" "+(y+s*0.16)+" L "+(x-s)+" "+y+" L "+(x-s*0.16)+" "+(y-s*0.16)+" Z",fill:p.noWhite?p.acc:"#ffffff",op:0.75});
     }
     return out;
   },
@@ -1359,12 +1363,38 @@ const THEMES={
   "valentine":{type:"blobs",stops:["#5c1030","#c2183f","#f6a8bb"]},
   "forest":{type:"waves",stops:["#0d2818","#166534","#7fb069"]}
 };
-const STOPWORDS=new Set(("a an the and or of with for in on to from background backgrounds wallpaper wallpapers backdrop abstract design designs style styled look looking hd image picture photo please make makes making create creates creating generate generates generating give gives me my it its this that very really just by as at be is are was were do does done want wants like such other more most much many over under into onto per each all any some no not pattern patterns texture textures tile tiles").split(" "));
+const STOPWORDS=new Set(("a an the and or of with for in on to from background backgrounds wallpaper wallpapers backdrop abstract design designs style styled look looking hd image picture photo please make makes making create creates creating generate generates generating give gives me my it its this that very really just by as at be is are was were do does done want wants like such other more most much many over under into onto per each all any some no not pattern patterns texture textures tile tiles lights").split(" "));
 function parsePromptText(raw,base){
   const s=Object.assign({},base||{});
   const changes={};
   let text=" "+String(raw||"").toLowerCase().replace(/\s+/g," ")+" ";
   const mark=(label)=>{changes[label]=true};
+  /* ---- negation pass FIRST: "no white", "without text", "no circles" ----
+     Negated spans are cut out before any positive scan, so a negated word
+     can never be applied as if it had been requested. */
+  const excludedHexes=[],excludedTypes=new Set();
+  (function(){
+    const negRe=/\b(no|without|not|never)\s+(any\s+)?((?:[a-z#][a-z0-9#]*\s+){0,2}[a-z#][a-z0-9#]*)/g;
+    let m;const spans=[],names=[];
+    while((m=negRe.exec(text))!==null){
+      const tail=m[3],baseIdx=m.index+m[0].length-tail.length;let hit=null;
+      const consider=(i,len,kind,val)=>{if(i>=0&&(!hit||i<hit.i))hit={i,len,kind,val}};
+      for(const w of COLOR_WORDS){const i=tail.indexOf(w);consider(i,w.length,"colour",w)}
+      for(const [w,t] of TYPE_WORDS){const i=tail.indexOf(w);consider(i,w.length,"type",t)}
+      for(const w of ["circles","circle"]){const i=tail.indexOf(w);consider(i,w.length,"shape","circle")}
+      for(const w of ["text","glow","vignette","seamless","perspective","photo"]){const i=tail.indexOf(w);consider(i,w.length,"feature",w)}
+      const hxM=tail.match(/#([0-9a-f]{6}|[0-9a-f]{3})\b/);if(hxM)consider(hxM.index,hxM[0].length,"hex",hxM[0]);
+      if(hit){
+        spans.push([m.index,baseIdx+hit.i+hit.len]);names.push(hit.val);
+        if(hit.kind==="colour")excludedHexes.push(NAMED_COLORS[hit.val]);
+        if(hit.kind==="hex")excludedHexes.push(normHex(hit.val.slice(1)));
+        if(hit.kind==="type")excludedTypes.add(hit.val);
+        if(hit.kind==="shape"&&hit.val==="circle")s.noCircle=true;
+      }
+    }
+    spans.sort((a,b)=>b[0]-a[0]).forEach(sp=>{text=text.slice(0,sp[0])+" "+text.slice(sp[1])});
+    if(names.length)mark("excluded: "+names.join(", "));
+  })();
   /* exact hex, in order */
   const hexes=[];
   text=text.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g,(m,h)=>{hexes.push(normHex(h));return " "});
@@ -1409,8 +1439,11 @@ function parsePromptText(raw,base){
     ["vibrant",{saturation:1.35}],["vivid",{saturation:1.35}],["neon",{saturation:1.5,brightness:-8}],
     ["deep",{saturation:1.12,brightness:-6}],
     ["elegant",{saturation:0.85,brightness:-5}],["soft",{saturation:0.8,brightness:8}],
+    ["gentle",{saturation:0.8,brightness:8}],["dreamy",{saturation:0.85,brightness:6}],
+    ["airy",{saturation:0.85,brightness:14}],
     ["muted",{saturation:0.6}],["bold",{saturation:1.2}]
   ];
+  if(/\bnight\b/.test(text)&&!text.includes("night sky")){s.brightness=clamp((s.brightness||0)-14,-40,40);mark("mood: night");text=text.replace(/\bnight\b/g," ")}
   for(const [w,eff] of MOODS){
     if(new RegExp("\\b"+w+"\\b").test(text)){
       if(eff.brightness!=null)s.brightness=clamp((s.brightness||0)+eff.brightness,-40,40);
@@ -1418,11 +1451,18 @@ function parsePromptText(raw,base){
       mark("mood: "+w);text=text.replace(new RegExp("\\b"+w+"\\b","g")," ");
     }
   }
+  /* mood synonyms must not stack until the colour is gone: "light pink,
+     pastel, soft, gentle, dreamy" once pushed a pink to pure white */
+  s.brightness=clamp(s.brightness||0,-28,24);
+  s.saturation=clamp(s.saturation||1,0.5,2.2);
   /* density / scale words */
   if(/\bminimal\b|\bsparse\b|\bfew\b/.test(text)){s.density=0.5;mark("sparse");text=text.replace(/minimal|sparse|few/g," ")}
   if(/\bdense\b|\bbusy\b|\bmany\b/.test(text)){s.density=1.7;mark("dense");text=text.replace(/dense|busy|many/g," ")}
   if(/\bsmall pattern\b|\bfine\b|\btiny pattern\b/.test(text)){s.scale=0.55;mark("small pattern");text=text.replace(/small pattern|tiny pattern|fine/g," ")}
   if(/\blarge pattern\b|\bbig pattern\b|\bcoarse\b/.test(text)){s.scale=1.8;mark("large pattern");text=text.replace(/large pattern|big pattern|coarse/g," ")}
+  /* descriptive words mapped to real parameters */
+  if(/\bclean\b/.test(text)){s.density=Math.min(s.density||1,0.7);s.saturation=clamp((s.saturation||1)*0.92,0.2,2.5);mark("clean (calmer, sparser)");text=text.replace(/\bclean\b/g," ")}
+  if(/\bcrisp\b/.test(text)){s.scale=Math.min(s.scale||1,0.7);mark("crisp (finer pattern)");text=text.replace(/\bcrisp\b/g," ")}
   /* gradient direction */
   if(/\bvertical\b/.test(text)){s.angle=180;mark("vertical");text=text.replace(/vertical/g," ")}
   if(/\bhorizontal\b/.test(text)){s.angle=90;mark("horizontal");text=text.replace(/horizontal/g," ")}
@@ -1434,8 +1474,10 @@ function parsePromptText(raw,base){
   const typeRe=w=>new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b");
   let typeFound=null;
   for(const [w,t] of TYPE_WORDS){
+    if(excludedTypes.has(t))continue;
     if(typeRe(w).test(text)){typeFound=t;mark("type: "+TYPES[t].name);text=text.replace(typeRe(w)," ");break}
   }
+  if(s.noCircle&&typeFound==="dots")mark("note: dots are circles — the circle exclusion cannot apply to the dots type");
   if(typeFound){
     s.type=typeFound;
     /* strip the other synonyms of the SAME type too ("night sky" + "stars",
@@ -1445,6 +1487,22 @@ function parsePromptText(raw,base){
   if(hexes.length){s.stops=hexes.slice(0,8);hexes.forEach(h=>mark("hex "+h))}
   else if(namedHexes.length){s.stops=namedHexes.slice(0,8)}
   else if(themeUsed){s.stops=themeUsed.stops.slice()}
+  /* an excluded colour never survives into the stops, whichever route
+     (named, hex or theme) put it there */
+  if(excludedHexes.length&&s.stops){
+    const dist=(a,b)=>{const A=hexToRgb(a),B=hexToRgb(b);return Math.sqrt((A.r-B.r)**2+(A.g-B.g)**2+(A.b-B.b)**2)};
+    const kept=s.stops.filter(h=>!excludedHexes.some(x=>dist(h,x)<30));
+    if(kept.length&&kept.length<s.stops.length){s.stops=kept;mark("excluded colour removed from stops")}
+    else if(!kept.length){s.stops=s.stops.slice(0,1).map(h=>shade(h,-24));mark("all named colours were excluded — a shaded variant is used instead")}
+    if(excludedHexes.some(x=>dist(x,"#ffffff")<30))s.noWhite=true;
+  }
+  /* dark mood + a light named colour: the colour is the LIGHT in the
+     scene (bokeh, stars), so a dark base is derived from that same hue
+     instead of painting the whole field with the light colour */
+  if(s.stops&&s.stops.length&&(changes["mood: dark"]||changes["mood: night"]||(s.brightness||0)<=-20)){
+    const c0=hexToRgb(s.stops[0]);const lum0=(0.299*c0.r+0.587*c0.g+0.114*c0.b)/255;
+    if(lum0>0.5){s.stops=[shade(s.stops[0],-34)].concat(s.stops);mark("dark base derived from your colour")}
+  }
   if(themeUsed&&!typeFound)s.type=themeUsed.type;
   if(s.seamless&&!TYPES[s.type].seamless){s.seamless=false;mark("note: seamless is not available for "+TYPES[s.type].name)}
   /* leftovers = honestly unknown */
