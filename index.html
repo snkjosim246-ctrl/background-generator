@@ -467,7 +467,9 @@ function normHex(v){
    points, saturation = multiplier). Applied identically for canvas + SVG. */
 function adjColor(hex,bright,satMul){
   const c=hexToRgb(hex);const hsl=rgbToHsl(c.r,c.g,c.b);
-  return hslToHex(hsl.h,hsl.s*satMul,hsl.l+bright);
+  let nl=hsl.l+bright;
+  if(bright<0)nl=Math.max(nl,hsl.l*0.55);
+  return hslToHex(hsl.h,hsl.s*satMul,nl);
 }
 function adjStops(stops,bright,satMul){return stops.map(s=>adjColor(s,bright,satMul))}
 
@@ -590,7 +592,7 @@ function P(){ /* current generation params */
   const stops=st.length>=2?st:[st[0],shade(st[0],-18)];
   return {stops, base:stops[0], sec:stops[1], acc:stops[2]||stops[1],
           rng:mulberry32((state.seed|0)^hashStr(state.type)),
-          density:state.density, scale:state.scale, noCircle:!!state.noCircle, noWhite:!!state.noWhite};
+          density:state.density, scale:state.scale, noCircle:!!state.noCircle, noWhite:!!state.noWhite, subtle:!!state.subtle};
 }
 function wavePath(W,yBase,amp,f1,p1,f2,p2){
   const steps=48;let d="M "+(-4)+" "+(yBase+Math.sin(p1)*amp+Math.sin(p2)*amp*0.5).toFixed(1);
@@ -718,8 +720,8 @@ const GEN={
       if(rad<Math.min(cw,ch)*0.07)continue; /* true halftone voids between rings */
       /* dots are shaded 20 points darker than the local gradient colour,
          or they vanish into a same-palette base (round-1 defect) */
-      const col=(c+r)%7===0?p.acc:shade(lerpStops(p.stops,(x+y)/(W+H)),-20);
-      out.push({t:"circle",cx:x,cy:y,r:rad,fill:col,op:0.94});
+      const col=p.subtle?shade(lerpStops(p.stops,(x+y)/(W+H)),-8):((c+r)%7===0?p.acc:shade(lerpStops(p.stops,(x+y)/(W+H)),-20));
+      out.push({t:"circle",cx:x,cy:y,r:rad,fill:col,op:p.subtle?0.55:0.94});
     }
     return out;
   },
@@ -734,8 +736,8 @@ const GEN={
       const col=raw==="#ffffff"?raw:shade(raw,20+Math.round(p.rng()*22));
       const cx=p.rng()*W,cy=p.rng()*H,r=(0.02+0.1*p.rng())*M*p.scale;
       const a=0.2+0.42*p.rng();
-      if(p.rng()<0.22){ /* soft photographic ring, not a hard vector outline */
-        out.push({t:"circle",cx,cy,r,fill:{rg:[[0,col,0],[0.72,col,0],[0.88,col,a],[1,col,0]],cx,cy,r},op:1});
+      if(p.rng()<0.10){ /* soft photographic ring, not a hard vector outline */
+        out.push({t:"circle",cx,cy,r,fill:{rg:[[0,col,0],[0.6,col,0],[0.85,col,a*0.45],[1,col,0]],cx,cy,r},op:1});
       }else{
         out.push({t:"circle",cx,cy,r,fill:{rg:[[0,col,a],[0.55,col,a*0.45],[1,col,0]],cx,cy,r},op:1});
       }
@@ -1470,6 +1472,7 @@ function parsePromptText(raw,base){
   if(/\bdiagonal\b/.test(text)){s.angle=135;mark("diagonal");text=text.replace(/diagonal/g," ")}
   /* glow words */
   if(/\bvignette\b/.test(text)){s.glowMode="vignette";mark("vignette");text=text.replace(/vignette/g," ")}
+  if(/\bsubtle\b/.test(text)){s.subtle=true;mark("subtle (gentler pattern)");text=text.replace(/subtle/g," ")}
   if(/\bglow\b|\bglowing\b/.test(text)){s.glowMode="glow";mark("glow");text=text.replace(/glowing|glow/g," ")}
   /* type words — matched on word boundaries so "star" cannot eat "starry" */
   const typeRe=w=>new RegExp("\\b"+w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b");
@@ -1485,7 +1488,7 @@ function parsePromptText(raw,base){
        "polka" + "dots") so they are not reported as unknown */
     for(const [w,t] of TYPE_WORDS){if(t===typeFound)text=text.replace(typeRe(w)," ")}
   }
-  if(hexes.length){s.stops=hexes.slice(0,8);hexes.forEach(h=>mark("hex "+h))}
+  if(hexes.length){s.stops=hexes.concat(namedHexes.filter(h=>!hexes.includes(h))).slice(0,8);hexes.forEach(h=>mark("hex "+h))}
   else if(namedHexes.length){s.stops=namedHexes.slice(0,8)}
   else if(themeUsed){s.stops=themeUsed.stops.slice()}
   /* an excluded colour never survives into the stops, whichever route
